@@ -7,6 +7,30 @@ if [[ -z "$CAPTURE_CARD_DEVICE" ]]; then
     CAPTURE_CARD_DEVICE=0
 fi
 
+echo
+echo "Available audio inputs:"
+
+mapfile -t SOURCES < <(pactl list short sources | awk '{print $2}' | grep "alsa_input")
+
+select AUDIO_SOURCE in "${SOURCES[@]}"; do
+    if [[ -n "$AUDIO_SOURCE" ]]; then
+        break
+    fi
+    echo "Invalid selection."
+done
+
+echo "Selected audio source: $AUDIO_SOURCE"
+
+LOOPBACK_ID=$(pactl load-module module-loopback \
+    source="$AUDIO_SOURCE" \
+    latency_msec=10)
+
+cleanup() {
+    pactl unload-module "$LOOPBACK_ID" >/dev/null
+}
+
+trap cleanup EXIT
+
 mpv "av://v4l2:/dev/video$CAPTURE_CARD_DEVICE" \
     --profile=low-latency \
     --untimed \
